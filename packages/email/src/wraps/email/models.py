@@ -31,6 +31,26 @@ class SendEmailResult(BaseModel):
     request_id: str
 
 
+class BatchEntryResult(BaseModel):
+    """Outcome of a single message within a batch send."""
+
+    index: int
+    success: bool
+    message_id: str | None = None
+    request_id: str | None = None
+    error: str | None = None
+    error_code: str | None = None
+
+
+class SendBatchResult(BaseModel):
+    """Result of a batch send. Never raises on partial failure — inspect
+    ``results`` (aligned to input order) and the success/failure counts."""
+
+    results: list[BatchEntryResult]
+    success_count: int
+    failure_count: int
+
+
 class SendEmailParams(BaseModel):
     """Validated send() input. ``from_`` maps to the SES FromEmailAddress
     (named ``from_`` because ``from`` is a Python keyword)."""

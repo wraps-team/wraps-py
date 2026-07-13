@@ -7,13 +7,23 @@ parse.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+
 import httpx
 
 from ._transport import ses
 from ._transport.credentials import CredentialResolver
 from ._transport.signer import sign
-from .errors import ValidationError
-from .models import AddressField, EmailAddress, SendEmailParams, SendEmailResult
+from .errors import ValidationError, WrapsEmailError
+from .models import (
+    AddressField,
+    BatchEntryResult,
+    EmailAddress,
+    SendBatchResult,
+    SendEmailParams,
+    SendEmailResult,
+)
 
 _DEFAULT_REGION = "us-east-1"
 
@@ -117,7 +127,68 @@ class WrapsEmail:
             configuration_set_name=configuration_set_name,
             tags=tags,
         )
+        return self._send_params(params)
 
+    def send_batch(
+        self,
+        entries: Sequence[SendEmailParams | Mapping[str, object]],
+        *,
+        max_concurrency: int = 10,
+    ) -> SendBatchResult:
+        """Send many independent emails concurrently.
+
+        Each entry is a :class:`SendEmailParams` or an equivalent mapping. Unlike
+        SES bulk-template sends, these are fully independent messages (distinct
+        senders, subjects, bodies). A failed entry does not abort the batch.
+
+        Args:
+            entries: The messages to send.
+            max_concurrency: Maximum in-flight requests (default 10).
+
+        Returns:
+            :class:`SendBatchResult` with per-entry outcomes (aligned to input
+            order) plus success/failure counts. Does not raise on partial send
+            failure; a malformed entry raises before anything is sent.
+        """
+        # Fail-fast on malformed input — nothing is sent if any entry is invalid.
+        params = [
+            e if isinstance(e, SendEmailParams) else SendEmailParams.model_validate(e)
+            for e in entries
+        ]
+
+        workers = max(1, min(max_concurrency, len(params) or 1))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            # pool.map preserves order, so results stay aligned to input.
+            results = list(pool.map(self._send_entry_result, enumerate(params)))
+
+        success = sum(1 for r in results if r.success)
+        return SendBatchResult(
+            results=results,
+            success_count=success,
+            failure_count=len(results) - success,
+        )
+
+    def _send_entry_result(self, indexed: tuple[int, SendEmailParams]) -> BatchEntryResult:
+        """Send one validated entry, turning any WrapsEmailError into a failed result."""
+        index, params = indexed
+        try:
+            result = self._send_params(params)
+        except WrapsEmailError as exc:
+            return BatchEntryResult(
+                index=index,
+                success=False,
+                error=str(exc),
+                error_code=getattr(exc, "code", None),
+            )
+        return BatchEntryResult(
+            index=index,
+            success=True,
+            message_id=result.message_id,
+            request_id=result.request_id,
+        )
+
+    def _send_params(self, params: SendEmailParams) -> SendEmailResult:
+        """Shared single-send core: validate -> build -> sign -> send -> parse."""
         if params.html is None and params.text is None:
             raise ValidationError("Provide 'html' and/or 'text'.", field="html")
 

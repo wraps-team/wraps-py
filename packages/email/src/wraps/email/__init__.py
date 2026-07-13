@@ -10,15 +10,23 @@ from .errors import (
     ValidationError,
     WrapsEmailError,
 )
-from .models import EmailAddress, SendEmailParams, SendEmailResult
+from .models import (
+    BatchEntryResult,
+    EmailAddress,
+    SendBatchResult,
+    SendEmailParams,
+    SendEmailResult,
+)
 
 __version__ = "0.1.0"
 
 __all__ = [
+    "BatchEntryResult",
     "BatchError",
     "CredentialsError",
     "EmailAddress",
     "SESError",
+    "SendBatchResult",
     "SendEmailParams",
     "SendEmailResult",
     "ValidationError",
