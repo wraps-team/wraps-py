@@ -1,0 +1,42 @@
+name: Publish wraps-email
+
+# Trusted Publishing (OIDC) — no PyPI token stored. Configure a matching
+# publisher on PyPI first: project "wraps-email", repo wraps-team/wraps-py,
+# workflow "publish.yml", environment "pypi".
+#
+# Release: bump packages/email/pyproject.toml version, then
+#   git tag email-v0.1.0 && git push origin email-v0.1.0
+
+on:
+  push:
+    tags: ["email-v*"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: verify before publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check
+      - run: uv run ty check
+      - run: uv run pytest -q
+
+  publish:
+    name: build + publish to PyPI
+    needs: test
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # required for Trusted Publishing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Build wraps-email
+        run: uv build --package wraps-email
+      - name: Publish to PyPI
+        run: uv publish --trusted-publishing always
