@@ -7,9 +7,11 @@ an EmailAddress) so the client and transport layers work with clean list[str].
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TypeAlias
+from typing import Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict
+
+SuppressionReason: TypeAlias = Literal["BOUNCE", "COMPLAINT"]
 
 
 class EmailAddress(BaseModel):
@@ -80,6 +82,19 @@ class TemplateMetadata(BaseModel):
 
 class TemplateListResult(BaseModel):
     templates: list[TemplateMetadata]
+    next_token: str | None = None
+
+
+class SuppressionEntry(BaseModel):
+    """An address on the account-level SES suppression list."""
+
+    email: str
+    reason: str
+    last_update_time: datetime | None = None
+
+
+class SuppressionListResult(BaseModel):
+    entries: list[SuppressionEntry]
     next_token: str | None = None
 
 

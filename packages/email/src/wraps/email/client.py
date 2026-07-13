@@ -25,6 +25,7 @@ from .models import (
     SendEmailParams,
     SendEmailResult,
 )
+from .suppression import WrapsSuppression
 from .templates import WrapsTemplates
 
 _DEFAULT_REGION = "us-east-1"
@@ -83,6 +84,7 @@ class WrapsEmail:
         )
         self._http = httpx.Client(timeout=timeout)
         self.templates = WrapsTemplates(self)
+        self.suppression = WrapsSuppression(self)
 
     @property
     def region(self) -> str:

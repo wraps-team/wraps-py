@@ -245,6 +245,67 @@ def build_send_templated_email(
     return "POST", url, {"Content-Type": "application/json"}, body
 
 
+def build_put_suppressed(
+    *, region: str, email: str, reason: str
+) -> tuple[str, str, dict[str, str], bytes]:
+    payload = {"EmailAddress": email, "Reason": reason}
+    body = json.dumps(payload).encode("utf-8")
+    url = f"{endpoint(region)}/v2/email/suppression/addresses"
+    return "PUT", url, {"Content-Type": "application/json"}, body
+
+
+def build_get_suppressed(*, region: str, email: str) -> tuple[str, str, dict[str, str], bytes]:
+    return "GET", f"{endpoint(region)}/v2/email/suppression/addresses/{email}", {}, b""
+
+
+def build_delete_suppressed(*, region: str, email: str) -> tuple[str, str, dict[str, str], bytes]:
+    return "DELETE", f"{endpoint(region)}/v2/email/suppression/addresses/{email}", {}, b""
+
+
+def build_list_suppressed(
+    *,
+    region: str,
+    reason: str | None = None,
+    page_size: int | None = None,
+    next_token: str | None = None,
+) -> tuple[str, str, dict[str, str], bytes]:
+    params = []
+    if reason is not None:
+        params.append(f"Reason={reason}")
+    if page_size is not None:
+        params.append(f"PageSize={page_size}")
+    if next_token is not None:
+        params.append(f"NextToken={next_token}")
+    query = f"?{'&'.join(params)}" if params else ""
+    url = f"{endpoint(region)}/v2/email/suppression/addresses{query}"
+    return "GET", url, {}, b""
+
+
+def parse_get_suppressed(status: int, headers: dict[str, str], body: bytes) -> dict[str, Any]:
+    raise_for_status(status, headers, body)
+    data = json.loads(body) if body else {}
+    dest = data.get("SuppressedDestination", {})
+    return {
+        "email": dest.get("EmailAddress", ""),
+        "reason": dest.get("Reason", ""),
+        "last_update_time": dest.get("LastUpdateTime"),
+    }
+
+
+def parse_list_suppressed(status: int, headers: dict[str, str], body: bytes) -> dict[str, Any]:
+    raise_for_status(status, headers, body)
+    data = json.loads(body) if body else {}
+    entries = [
+        {
+            "email": s.get("EmailAddress", ""),
+            "reason": s.get("Reason", ""),
+            "last_update_time": s.get("LastUpdateTime"),
+        }
+        for s in data.get("SuppressedDestinationSummaries", [])
+    ]
+    return {"entries": entries, "next_token": data.get("NextToken")}
+
+
 def _raise_ses_error(
     status: int, headers: dict[str, str], body: bytes, request_id: str
 ) -> NoReturn:
