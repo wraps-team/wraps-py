@@ -4,7 +4,7 @@ Wraps SDKs for Python. A uv workspace; each package publishes independently to P
 
 | Package | PyPI | Import | Status |
 |---|---|---|---|
-| [`packages/email`](packages/email) | `wraps-email` | `wraps.email` | 0.1.0 (in progress) |
+| [`packages/email`](packages/email) | `wraps-email` | `wraps.email` | 0.1.0 — send, batch, attachments, templates, suppression |
 
 Built on `httpx` + `botocore` signing (no `boto3`) so the SDKs stay lightweight
 and share one transport core across sync and async clients.
