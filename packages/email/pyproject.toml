@@ -1,0 +1,32 @@
+[project]
+name = "wraps-email"
+version = "0.1.0"
+description = "Send email via AWS SES from Python. Raw html/text, attachments, SES-stored templates, and suppression management. Your AWS account, no vendor lock-in."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Wraps" }]
+keywords = [
+    "email", "send-email", "ses", "aws", "aws-ses",
+    "transactional-email", "email-api", "email-sdk", "mailer", "wraps",
+]
+dependencies = [
+    "httpx>=0.27",
+    "botocore>=1.34",
+    "pydantic>=2.7",
+]
+
+[project.urls]
+Homepage = "https://github.com/wraps-team/wraps-py/tree/main/packages/email#readme"
+Issues = "https://github.com/wraps-team/wraps-py/issues"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/wraps"]
+
+# Ship the PEP 561 marker so consumers get our inline types.
+[tool.hatch.build.targets.wheel.force-include]
+"src/wraps/email/py.typed" = "wraps/email/py.typed"

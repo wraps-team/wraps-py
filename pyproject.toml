@@ -1,0 +1,33 @@
+[project]
+name = "wraps-py"
+version = "0.0.0"
+description = "Wraps SDKs for Python (workspace root — not published)"
+requires-python = ">=3.10"
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+wraps-email = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "ruff>=0.14",
+    "ty>=0.0.1a10",
+    "pytest>=8",
+    "respx>=0.22",
+    "wraps-email",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.ty.rules]
+# ty is pre-1.0 — keep strictness reasonable while the checker matures.
