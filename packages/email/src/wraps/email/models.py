@@ -6,6 +6,7 @@ an EmailAddress) so the client and transport layers work with clean list[str].
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TypeAlias
 
 from pydantic import BaseModel, ConfigDict
@@ -59,6 +60,27 @@ class SendBatchResult(BaseModel):
     results: list[BatchEntryResult]
     success_count: int
     failure_count: int
+
+
+class Template(BaseModel):
+    """A SES-stored email template."""
+
+    name: str
+    subject: str
+    html: str | None = None
+    text: str | None = None
+
+
+class TemplateMetadata(BaseModel):
+    """Summary of a stored template, as returned by list()."""
+
+    name: str
+    created_at: datetime | None = None
+
+
+class TemplateListResult(BaseModel):
+    templates: list[TemplateMetadata]
+    next_token: str | None = None
 
 
 class SendEmailParams(BaseModel):

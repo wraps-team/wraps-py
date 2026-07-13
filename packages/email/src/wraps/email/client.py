@@ -25,6 +25,7 @@ from .models import (
     SendEmailParams,
     SendEmailResult,
 )
+from .templates import WrapsTemplates
 
 _DEFAULT_REGION = "us-east-1"
 
@@ -81,6 +82,27 @@ class WrapsEmail:
             region=region,
         )
         self._http = httpx.Client(timeout=timeout)
+        self.templates = WrapsTemplates(self)
+
+    @property
+    def region(self) -> str:
+        """The AWS region this client targets."""
+        return self._region
+
+    def _request(
+        self, method: str, url: str, headers: dict[str, str], body: bytes
+    ) -> httpx.Response:
+        """Sign a request with SigV4 and send it. Shared by all operations."""
+        signed = sign(
+            method=method,
+            url=url,
+            headers=headers,
+            body=body,
+            service=ses.SERVICE,
+            region=self._region,
+            creds=self._creds.frozen(),
+        )
+        return self._http.request(method, url, headers=signed, content=body)
 
     def send(
         self,
@@ -132,6 +154,52 @@ class WrapsEmail:
             tags=tags,
         )
         return self._send_params(params)
+
+    def send_template(
+        self,
+        *,
+        template: str,
+        from_: AddressField,
+        to: AddressField,
+        data: dict[str, object] | None = None,
+        cc: AddressField | None = None,
+        bcc: AddressField | None = None,
+        reply_to: AddressField | None = None,
+        configuration_set_name: str | None = None,
+        tags: dict[str, str] | None = None,
+    ) -> SendEmailResult:
+        """Send an email rendered from a SES-stored template.
+
+        Args:
+            template: Name of the stored template (see :attr:`templates`).
+            from_: Sender (verified SES identity).
+            to: Recipient(s).
+            data: Replacement variables substituted into the template by SES.
+            cc, bcc, reply_to: Optional recipient lists.
+            configuration_set_name: SES configuration set for tracking.
+            tags: SES message tags.
+
+        Returns:
+            :class:`SendEmailResult` with ``message_id`` and ``request_id``.
+
+        Raises:
+            SESError: If the SES API call fails (e.g. template not found).
+        """
+        method, url, headers, body = ses.build_send_templated_email(
+            region=self._region,
+            from_address=_normalize(from_)[0],
+            to=_normalize(to),
+            cc=_normalize(cc),
+            bcc=_normalize(bcc),
+            reply_to=_normalize(reply_to),
+            template_name=template,
+            template_data=dict(data or {}),
+            configuration_set_name=configuration_set_name,
+            tags=tags,
+        )
+        resp = self._request(method, url, headers, body)
+        result = ses.parse_send_email(resp.status_code, dict(resp.headers), resp.content)
+        return SendEmailResult.model_validate(result)
 
     def send_batch(
         self,
@@ -242,16 +310,7 @@ class WrapsEmail:
                 tags=params.tags,
             )
 
-        signed = sign(
-            method=method,
-            url=url,
-            headers=headers,
-            body=body,
-            service=ses.SERVICE,
-            region=self._region,
-            creds=self._creds.frozen(),
-        )
-        resp = self._http.request(method, url, headers=signed, content=body)
+        resp = self._request(method, url, headers, body)
         result = ses.parse_send_email(resp.status_code, dict(resp.headers), resp.content)
         return SendEmailResult.model_validate(result)
 

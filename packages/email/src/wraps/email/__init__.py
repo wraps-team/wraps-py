@@ -17,6 +17,9 @@ from .models import (
     SendBatchResult,
     SendEmailParams,
     SendEmailResult,
+    Template,
+    TemplateListResult,
+    TemplateMetadata,
 )
 
 __version__ = "0.1.0"
@@ -31,6 +34,9 @@ __all__ = [
     "SendBatchResult",
     "SendEmailParams",
     "SendEmailResult",
+    "Template",
+    "TemplateListResult",
+    "TemplateMetadata",
     "ValidationError",
     "WrapsEmail",
     "WrapsEmailError",
