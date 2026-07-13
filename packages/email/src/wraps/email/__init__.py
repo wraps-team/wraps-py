@@ -11,6 +11,7 @@ from .errors import (
     WrapsEmailError,
 )
 from .models import (
+    Attachment,
     BatchEntryResult,
     EmailAddress,
     SendBatchResult,
@@ -21,6 +22,7 @@ from .models import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "Attachment",
     "BatchEntryResult",
     "BatchError",
     "CredentialsError",

@@ -9,6 +9,7 @@ SESv2 uses a REST-JSON protocol; the SigV4 signing name is ``ses``.
 
 from __future__ import annotations
 
+import base64
 import json
 from typing import Any, NoReturn
 
@@ -57,6 +58,44 @@ def build_send_email(
     }
     if reply_to:
         payload["ReplyToAddresses"] = reply_to
+    if configuration_set_name:
+        payload["ConfigurationSetName"] = configuration_set_name
+    if tags:
+        payload["EmailTags"] = [{"Name": k, "Value": v} for k, v in tags.items()]
+
+    body = json.dumps(payload).encode("utf-8")
+    url = f"{endpoint(region)}/v2/email/outbound-emails"
+    headers = {"Content-Type": "application/json"}
+    return "POST", url, headers, body
+
+
+def build_send_raw_email(
+    *,
+    region: str,
+    from_address: str,
+    to: list[str],
+    raw_message: bytes,
+    cc: list[str] | None = None,
+    bcc: list[str] | None = None,
+    configuration_set_name: str | None = None,
+    tags: dict[str, str] | None = None,
+) -> tuple[str, str, dict[str, str], bytes]:
+    """Build a SESv2 SendEmail request using ``Raw`` content (for attachments).
+
+    The MIME message carries From/To/Cc/Subject headers; the ``Destination`` is
+    the SES envelope and is what actually determines delivery (including Bcc).
+    """
+    destination: dict[str, Any] = {"ToAddresses": to}
+    if cc:
+        destination["CcAddresses"] = cc
+    if bcc:
+        destination["BccAddresses"] = bcc
+
+    payload: dict[str, Any] = {
+        "FromEmailAddress": from_address,
+        "Destination": destination,
+        "Content": {"Raw": {"Data": base64.b64encode(raw_message).decode("ascii")}},
+    }
     if configuration_set_name:
         payload["ConfigurationSetName"] = configuration_set_name
     if tags:

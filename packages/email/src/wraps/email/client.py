@@ -12,12 +12,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from ._transport import ses
+from ._transport import mime, ses
 from ._transport.credentials import CredentialResolver
 from ._transport.signer import sign
 from .errors import ValidationError, WrapsEmailError
 from .models import (
     AddressField,
+    Attachment,
     BatchEntryResult,
     EmailAddress,
     SendBatchResult,
@@ -89,6 +90,7 @@ class WrapsEmail:
         subject: str,
         html: str | None = None,
         text: str | None = None,
+        attachments: list[Attachment] | None = None,
         cc: AddressField | None = None,
         bcc: AddressField | None = None,
         reply_to: AddressField | None = None,
@@ -104,6 +106,7 @@ class WrapsEmail:
             subject: Subject line.
             html: HTML body (provide ``html`` and/or ``text``).
             text: Plain-text body.
+            attachments: Files to attach. Triggers a raw-MIME send.
             cc, bcc, reply_to: Optional recipient lists.
             configuration_set_name: SES configuration set for tracking.
             tags: SES message tags.
@@ -121,6 +124,7 @@ class WrapsEmail:
             subject=subject,
             html=html,
             text=text,
+            attachments=attachments,
             cc=cc,
             bcc=bcc,
             reply_to=reply_to,
@@ -188,24 +192,56 @@ class WrapsEmail:
         )
 
     def _send_params(self, params: SendEmailParams) -> SendEmailResult:
-        """Shared single-send core: validate -> build -> sign -> send -> parse."""
+        """Shared single-send core: validate -> build -> sign -> send -> parse.
+
+        Attachments force a raw-MIME send; otherwise the lighter Simple content
+        path is used.
+        """
         if params.html is None and params.text is None:
             raise ValidationError("Provide 'html' and/or 'text'.", field="html")
 
-        from_list = _normalize(params.from_)
-        method, url, headers, body = ses.build_send_email(
-            region=self._region,
-            from_address=from_list[0],
-            to=_normalize(params.to),
-            cc=_normalize(params.cc),
-            bcc=_normalize(params.bcc),
-            reply_to=_normalize(params.reply_to),
-            subject=params.subject,
-            html=params.html,
-            text=params.text,
-            configuration_set_name=params.configuration_set_name,
-            tags=params.tags,
-        )
+        from_address = _normalize(params.from_)[0]
+        to = _normalize(params.to)
+        cc = _normalize(params.cc)
+        bcc = _normalize(params.bcc)
+        reply_to = _normalize(params.reply_to)
+
+        if params.attachments:
+            raw = mime.build_mime(
+                from_address=from_address,
+                to=to,
+                cc=cc,
+                reply_to=reply_to,
+                subject=params.subject,
+                html=params.html,
+                text=params.text,
+                attachments=params.attachments,
+            )
+            method, url, headers, body = ses.build_send_raw_email(
+                region=self._region,
+                from_address=from_address,
+                to=to,
+                cc=cc,
+                bcc=bcc,
+                raw_message=raw,
+                configuration_set_name=params.configuration_set_name,
+                tags=params.tags,
+            )
+        else:
+            method, url, headers, body = ses.build_send_email(
+                region=self._region,
+                from_address=from_address,
+                to=to,
+                cc=cc,
+                bcc=bcc,
+                reply_to=reply_to,
+                subject=params.subject,
+                html=params.html,
+                text=params.text,
+                configuration_set_name=params.configuration_set_name,
+                tags=params.tags,
+            )
+
         signed = sign(
             method=method,
             url=url,

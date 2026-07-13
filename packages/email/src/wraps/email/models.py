@@ -22,6 +22,16 @@ class EmailAddress(BaseModel):
         return f"{self.name} <{self.email}>" if self.name else self.email
 
 
+class Attachment(BaseModel):
+    """A file to attach. ``content`` is raw bytes, or a string decoded per
+    ``encoding``. ``content_type`` is guessed from ``filename`` when omitted."""
+
+    filename: str
+    content: bytes | str
+    content_type: str | None = None
+    encoding: str = "utf-8"  # how to decode a str `content` ("utf-8" or "base64")
+
+
 # A recipient field accepts any of these shapes, like the JS SDK.
 AddressField: TypeAlias = "str | EmailAddress | list[str | EmailAddress]"
 
@@ -63,5 +73,6 @@ class SendEmailParams(BaseModel):
     reply_to: str | EmailAddress | list[str | EmailAddress] | None = None
     html: str | None = None
     text: str | None = None
+    attachments: list[Attachment] | None = None
     configuration_set_name: str | None = None
     tags: dict[str, str] | None = None
