@@ -10,6 +10,7 @@ authors = [{ name = "Wraps" }]
 keywords = [
     "email", "send-email", "ses", "aws", "aws-ses",
     "transactional-email", "email-api", "email-sdk", "mailer", "wraps",
+    "bounce-handling", "complaint-handling", "suppression-list", "deliverability",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
