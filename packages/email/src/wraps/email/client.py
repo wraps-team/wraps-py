@@ -12,10 +12,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from ._transport import mime, ses
-from ._transport.credentials import CredentialResolver
+from ._transport import mime, sandbox, ses
+from ._transport.credentials import CredentialResolver, build_session
+from ._transport.region import resolve_region
 from ._transport.signer import sign
-from .errors import ValidationError, WrapsEmailError
+from ._version import USER_AGENT
+from .errors import SESError, ValidationError, WrapsEmailError
 from .models import (
     AddressField,
     Attachment,
@@ -27,8 +29,6 @@ from .models import (
 )
 from .suppression import WrapsSuppression
 from .templates import WrapsTemplates
-
-_DEFAULT_REGION = "us-east-1"
 
 
 def _normalize(value: object) -> list[str]:
@@ -51,12 +51,18 @@ class WrapsEmail:
     """Send email through AWS SES using your own AWS credentials.
 
     Args:
-        region: AWS region (default ``us-east-1``).
+        region: AWS region. Omit to resolve it the way every other AWS tool
+            does: ``AWS_REGION``, then ``AWS_DEFAULT_REGION``, then the active
+            profile's region, then ``us-east-1`` as a last resort.
         credentials: Static creds dict ``{"access_key_id", "secret_access_key"}``
             (optionally ``session_token``). Omit to use the AWS credential chain.
         role_arn: IAM role to assume (OIDC / cross-account).
         profile: Named AWS profile.
         timeout: Per-request timeout in seconds.
+
+    Credentials are resolved on the first request, not here, so constructing a
+    client does no I/O and :class:`CredentialsError` surfaces from
+    :meth:`send`.
 
     Example:
         >>> email = WrapsEmail()
@@ -67,22 +73,27 @@ class WrapsEmail:
     def __init__(
         self,
         *,
-        region: str = _DEFAULT_REGION,
+        region: str | None = None,
         credentials: dict[str, str] | None = None,
         role_arn: str | None = None,
         role_session_name: str = "wraps-email-session",
         profile: str | None = None,
         timeout: float = 30.0,
     ) -> None:
-        self._region = region
+        session = build_session(profile)
+        self._resolved_region = resolve_region(region, session)
+        self._region = self._resolved_region.name
         self._creds = CredentialResolver(
+            session=session,
             credentials=credentials,
             role_arn=role_arn,
             role_session_name=role_session_name,
-            profile=profile,
-            region=region,
+            region=self._region,
         )
-        self._http = httpx.Client(timeout=timeout)
+        # Identifies Wraps-originated traffic in the customer's SES logs. The
+        # header carries the SDK name and version and nothing else; SigV4 never
+        # signs user-agent, so setting it here cannot invalidate a signature.
+        self._http = httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT})
         self.templates = WrapsTemplates(self)
         self.suppression = WrapsSuppression(self)
 
@@ -90,6 +101,25 @@ class WrapsEmail:
     def region(self) -> str:
         """The AWS region this client targets."""
         return self._region
+
+    @property
+    def region_source(self) -> str:
+        """Where :attr:`region` came from — the argument, an env var, the
+        profile, or the built-in default. Useful when a send is rejected as
+        "not verified", which is what a region mismatch looks like."""
+        return self._resolved_region.source
+
+    def _parse_send_response(self, resp: httpx.Response) -> SendEmailResult:
+        """Parse a send response, upgrading an unverified-recipient rejection
+        into the actionable :class:`SandboxError`."""
+        try:
+            result = ses.parse_send_email(resp.status_code, dict(resp.headers), resp.content)
+        except SESError as exc:
+            wrapped = sandbox.wrap_send_error(exc, region=self._resolved_region)
+            if wrapped is exc:
+                raise
+            raise wrapped from exc
+        return SendEmailResult.model_validate(result)
 
     def _request(
         self, method: str, url: str, headers: dict[str, str], body: bytes
@@ -140,7 +170,10 @@ class WrapsEmail:
 
         Raises:
             ValidationError: If neither ``html`` nor ``text`` is provided.
-            SESError: If the SES API call fails.
+            CredentialsError: If no AWS credentials could be resolved.
+            SandboxError: If SES rejects the recipient as unverified — the SES
+                sandbox, or an identity verified in a different region.
+            SESError: If the SES API call fails for any other reason.
         """
         params = SendEmailParams(
             from_=from_,
@@ -185,7 +218,9 @@ class WrapsEmail:
             :class:`SendEmailResult` with ``message_id`` and ``request_id``.
 
         Raises:
-            SESError: If the SES API call fails (e.g. template not found).
+            CredentialsError: If no AWS credentials could be resolved.
+            SandboxError: If SES rejects the recipient as unverified.
+            SESError: If the SES API call fails for any other reason.
         """
         method, url, headers, body = ses.build_send_templated_email(
             region=self._region,
@@ -200,8 +235,7 @@ class WrapsEmail:
             tags=tags,
         )
         resp = self._request(method, url, headers, body)
-        result = ses.parse_send_email(resp.status_code, dict(resp.headers), resp.content)
-        return SendEmailResult.model_validate(result)
+        return self._parse_send_response(resp)
 
     def send_batch(
         self,
@@ -313,8 +347,7 @@ class WrapsEmail:
             )
 
         resp = self._request(method, url, headers, body)
-        result = ses.parse_send_email(resp.status_code, dict(resp.headers), resp.content)
-        return SendEmailResult.model_validate(result)
+        return self._parse_send_response(resp)
 
     def close(self) -> None:
         """Close the underlying HTTP connection pool."""

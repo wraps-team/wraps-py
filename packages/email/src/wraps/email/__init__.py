@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from ._transport.sandbox import SES_SIMULATOR_SUCCESS
+from ._version import VERSION as __version__
 from .client import WrapsEmail
 from .errors import (
-    BatchError,
     CredentialsError,
+    SandboxError,
     SESError,
     ValidationError,
     WrapsEmailError,
@@ -25,15 +27,14 @@ from .models import (
     TemplateMetadata,
 )
 
-__version__ = "0.1.0"
-
 __all__ = [
+    "SES_SIMULATOR_SUCCESS",
     "Attachment",
     "BatchEntryResult",
-    "BatchError",
     "CredentialsError",
     "EmailAddress",
     "SESError",
+    "SandboxError",
     "SendBatchResult",
     "SendEmailParams",
     "SendEmailResult",
